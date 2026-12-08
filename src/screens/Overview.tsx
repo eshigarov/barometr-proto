@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { avgUptime, byNode, correlation, D, fmt, records, repeatFailures, topEquip, pct, zones, zone } from "../lib";
+import { avgUptime, avgKtg, byNode, correlation, D, ehi, fmt, records, repeatFailures, topEquip, pct, zones, zone } from "../lib";
 import { Card, Stat, HBars, ZoneBar, Pill } from "../components/ui";
 
 const DOT = { ok: "#2f7d4f", warn: "#c98a17", risk: "#c8381f" };
@@ -7,7 +7,7 @@ const DOT = { ok: "#2f7d4f", warn: "#c98a17", risk: "#c8381f" };
 export default function Overview({ go }: { go: (id: string) => void }) {
   const z = zones();
   const [tlNode, setTlNode] = useState("Двигатель");
-  const tlList = records.filter((r) => r.node === tlNode).map((r) => ({ equip: r.equip, wear: r.wear, zone: zone(r.wear) })).sort((a, b) => b.wear - a.wear);
+  const tlList = records.filter((r) => r.node === tlNode).map((r) => ({ equip: r.equip, model: r.model, wear: r.wear, zone: zone(r.wear) })).sort((a, b) => b.wear - a.wear);
   const tl = { ok: tlList.filter((x) => x.zone === "ok"), warn: tlList.filter((x) => x.zone === "warn"), risk: tlList.filter((x) => x.zone === "risk") };
   const reps = repeatFailures(14, 4, 2).length;
   const nodes = byNode();
@@ -17,6 +17,8 @@ export default function Overview({ go }: { go: (id: string) => void }) {
   const over = records.filter((r) => r.wear > 90);
   const riskWorst = [...over].sort((a, b) => b.wear - a.wear).slice(0, 3);
   const avg = avgUptime();
+  const avgEhi = records.reduce((s, r) => s + ehi(r.wear), 0) / records.length;
+  const ktg = avgKtg();
 
   return (
     <div className="space-y-4">
@@ -33,6 +35,8 @@ export default function Overview({ go }: { go: (id: string) => void }) {
         <Stat label="Единиц техники" value={fmt(D.totals.units)} sub="ПДМ · R1700 и ST14" />
         <Stat label="Средняя наработка" value={fmt(avg) + " мч"} sub={"из " + fmt(records[0]?.normative ?? 0) + " ч норматива"} />
         <Stat label="Средний износ парка" value={pct(avgWear, 0)} sub="наработка к нормативу" tone={avgWear > 90 ? "risk" : avgWear > 60 ? "warn" : undefined} />
+        <Stat label="Индекс здоровья" value={fmt(avgEhi, 0)} sub="остаток ресурса, % норматива" tone={avgEhi < 20 ? "risk" : avgEhi < 50 ? "warn" : undefined} />
+        <Stat label="КТГ · расчёт" value={pct(ktg, 1)} sub="по простоям, не факт из системы" />
         <Stat label="Узлов выше 90 %" value={fmt(over.length)} sub={"из " + D.totals.nodes} tone="risk" />
       </div>
 
@@ -57,7 +61,7 @@ export default function Overview({ go }: { go: (id: string) => void }) {
               <div className="space-y-1" style={{ marginTop: 8, maxHeight: 160, overflow: "auto" }}>
                 {g.list.map((u) => (
                   <button key={u.equip} className="w-full flex items-baseline justify-between gap-2 small" style={{ background: "none", border: 0, padding: "2px 0", textAlign: "left" }} onClick={() => go("machine:" + u.equip)}>
-                    <span>{u.equip}</span><span className="mono">{pct(u.wear, 0)}</span>
+                    <span><span className="pill" style={{ fontSize: 9, padding: "1px 5px", marginRight: 4 }}>{u.model}</span>{u.equip}</span><span className="mono">{pct(u.wear, 0)}</span>
                   </button>
                 ))}
                 {!g.list.length && <p className="small muted">нет машин</p>}

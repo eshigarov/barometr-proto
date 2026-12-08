@@ -260,3 +260,51 @@ export const anomalies = () => {
     ...over.sort((a, b) => b.hours - a.hours),
   ];
 };
+
+/** Индекс здоровья: остаток ресурса в % норматива (0 — ресурс исчерпан). */
+export const ehi = (wear: number) => Math.max(0, Math.round(100 - wear));
+export const unitEhi = (equip: string) => {
+  const rs = records.filter((r) => r.equip === equip);
+  return Math.round(rs.reduce((s, r) => s + ehi(r.wear), 0) / (rs.length || 1));
+};
+
+/** КТГ — расчётно по простоям: (календарь − простои) / календарь. */
+export const KTG_HOURS = months.length * 730;
+export const unitKtg = (equip: string) => {
+  const h = downtimes.filter((d) => d.equip === equip).reduce((s, d) => s + d.hours, 0);
+  return Math.max(0, Math.min(100, ((KTG_HOURS - h) / KTG_HOURS) * 100));
+};
+export const avgKtg = () => EQUIPS.reduce((s, e) => s + unitKtg(e), 0) / (EQUIPS.length || 1);
+
+/** Гараж: демонстрационный план ТОиР (выгрузки нет). */
+export type GarageWork = {
+  id: string; equip: string; model: string; kind: string; planned: string; fact: string | null;
+  status: "выполнено" | "просрочено" | "запланировано" | "в работе"; crew: string; hours: number;
+};
+export const garageWorks = (): GarageWork[] => {
+  const today = new Date("2026-12-08T00:00:00Z");
+  const kinds = [
+    { kind: "ТО-1", period: 250, hours: 8 },
+    { kind: "ТО-2", period: 500, hours: 16 },
+    { kind: "ТО-3", period: 1000, hours: 24 },
+  ];
+  const out: GarageWork[] = [];
+  EQUIPS.forEach((e, i) => {
+    const model = records.find((r) => r.equip === e)?.model ?? "";
+    kinds.forEach((k, j) => {
+      const offset = -26 + ((i * 7 + j * 19) % 70);
+      const d = new Date(today.getTime() + offset * 86400000);
+      const iso = d.toISOString().slice(0, 10);
+      const past = d < today;
+      const r = (i + j) % 7;
+      const status: GarageWork["status"] = past ? (r === 0 || r === 5 ? "просрочено" : r === 1 ? "в работе" : "выполнено") : "запланировано";
+      const fact = status === "выполнено" ? new Date(d.getTime() + 86400000).toISOString().slice(0, 10) : null;
+      out.push({
+        id: e + "-" + k.kind,
+        equip: e, model, kind: k.kind, planned: iso, fact, status,
+        crew: "Бригада " + (1 + ((i + j) % 3)), hours: k.hours,
+      });
+    });
+  });
+  return out.sort((a, b) => a.planned.localeCompare(b.planned));
+};

@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { EQUIPS, fmt, monthRu, pct, unitView, unitStatus, zone, D } from "../lib";
+import { EQUIPS, fmt, monthRu, pct, unitEhi, unitKtg, unitView, unitStatus, zone, D } from "../lib";
 import { Card, Pill, Sparkline, HBars } from "../components/ui";
 
 export default function Machine({ equip, go }: { equip: string; go: (id: string) => void }) {
@@ -20,6 +20,11 @@ export default function Machine({ equip, go }: { equip: string; go: (id: string)
           <p className="mono">карточка машины</p>
           <h1 className="h2 mt-1">{cur} · {u.model}</h1>
           <p className="small muted mt-1">{D.meta.perimeter} · {u.recs.length} узла · простои {fmt(u.hours)} ч за период</p>
+          <div className="flex flex-wrap gap-2" style={{ marginTop: 8 }}>
+            <span className="pill">ИЗО: {fmt(unitEhi(cur))}</span>
+            <span className="pill">КТГ: {pct(unitKtg(cur), 1)}</span>
+            <span className="pill">простои: {fmt(u.hours)} ч</span>
+          </div>
         </div>
         <select className="inp" style={{ width: 180 }} value={cur} onChange={(e) => setCur(e.target.value)}>
           {EQUIPS.map((e) => <option key={e}>{e}</option>)}

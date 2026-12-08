@@ -10,6 +10,7 @@ import Method from "./screens/Method";
 import Uptime from "./screens/Uptime";
 import Correlation from "./screens/Correlation";
 import Anomalies from "./screens/Anomalies";
+import Garage from "./screens/Garage";
 
 const NAV = [
   { group: "Обзор", items: [ { id: "overview", label: "Парк ПДМ" } ] },
@@ -22,6 +23,7 @@ const NAV = [
     { id: "anomalies", label: "Аномалии" },
   ]},
   { group: "Оборудование", items: [ { id: "machine", label: "Карточка машины" } ] },
+  { group: "Гараж", items: [ { id: "garage", label: "План ТОиР" } ] },
   { group: "Решения", items: [ { id: "recommendations", label: "Рекомендации" } ] },
   { group: "Данные", items: [ { id: "method", label: "Методика и источники" } ] },
 ];
@@ -89,6 +91,7 @@ export default function App() {
           {base === "uptime" && <Uptime />}
           {base === "correlation" && <Correlation />}
           {base === "anomalies" && <Anomalies />}
+          {base === "garage" && <Garage />}
           {base === "machine" && <Machine equip={route.includes(":") ? route.split(":")[1] : EQUIPS[0]} go={go} />}
           {base === "recommendations" && <Recommendations go={go} />}
           {base === "method" && <Method />}
