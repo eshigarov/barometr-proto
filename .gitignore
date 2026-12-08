@@ -1,0 +1,7 @@
+node_modules/
+dist/
+dist-iife/
+dist-iife-root/
+*.tsbuildinfo
+docs/
+.DS_Store
