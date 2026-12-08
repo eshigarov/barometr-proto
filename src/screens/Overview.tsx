@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { avgUptime, avgKtg, byNode, correlation, D, ehi, fmt, records, repeatFailures, topEquip, pct, zones, zone } from "../lib";
+import { avgUptime, avgKtg, byNode, correlation, D, downtimes, ehi, EQUIPS, fmt, records, repeatFailures, topEquip, pct, zones, zone } from "../lib";
 import { Card, Stat, HBars, ZoneBar, Pill } from "../components/ui";
 
 const DOT = { ok: "#2f7d4f", warn: "#c98a17", risk: "#c8381f" };
@@ -7,8 +7,20 @@ const DOT = { ok: "#2f7d4f", warn: "#c98a17", risk: "#c8381f" };
 export default function Overview({ go }: { go: (id: string) => void }) {
   const z = zones();
   const [tlNode, setTlNode] = useState("Двигатель");
-  const tlList = records.filter((r) => r.node === tlNode).map((r) => ({ equip: r.equip, model: r.model, wear: r.wear, zone: zone(r.wear) })).sort((a, b) => b.wear - a.wear);
-  const tl = { ok: tlList.filter((x) => x.zone === "ok"), warn: tlList.filter((x) => x.zone === "warn"), risk: tlList.filter((x) => x.zone === "risk") };
+  const tlUnits = EQUIPS.map((e) => {
+    const rec = records.find((r) => r.equip === e && r.node === tlNode);
+    const series = rec?.series ?? [];
+    const delta = series.length > 1 ? series[series.length - 1] - series[series.length - 2] : 0;
+    const hours = downtimes.filter((d) => d.equip === e && d.node === tlNode).reduce((x, d) => x + d.hours, 0);
+    const z = !rec || delta <= 0 ? "nodata" : zone(rec.wear);
+    return { equip: e, model: rec?.model ?? "", wear: rec?.wear ?? 0, ehi: rec ? ehi(rec.wear) : 0, last: rec?.last ?? 0, normative: rec?.normative ?? 0, hours, zone: z as "ok" | "warn" | "risk" | "nodata" };
+  });
+  const tl = {
+    ok: tlUnits.filter((x) => x.zone === "ok"),
+    warn: tlUnits.filter((x) => x.zone === "warn"),
+    risk: tlUnits.filter((x) => x.zone === "risk"),
+    nodata: tlUnits.filter((x) => x.zone === "nodata"),
+  };
   const reps = repeatFailures(14, 4, 2).length;
   const nodes = byNode();
   const top = topEquip(5);
@@ -45,32 +57,47 @@ export default function Overview({ go }: { go: (id: string) => void }) {
           {["Двигатель", "Трансмиссия", "Мост передний", "Мост задний"].map((n) => <option key={n}>{n}</option>)}
         </select>
       }>
-        <div className="grid gap-4" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(230px, 1fr))" }}>
+        <div className="grid gap-3" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))" }}>
           {([
-            { k: "ok", title: "зелёная зона", hint: "износ до 50 % — плановое обслуживание", list: tl.ok },
-            { k: "warn", title: "жёлтая зона", hint: "50–90 % — наблюдение и подготовка", list: tl.warn },
-            { k: "risk", title: "красная зона", hint: "выше 90 % — диагностика и ремонт", list: tl.risk },
-          ] as const).map((g) => (
-            <div key={g.k}>
-              <div className="flex items-center gap-2">
-                <span style={{ width: 12, height: 12, borderRadius: 6, background: DOT[g.k], display: "inline-block" }} />
-                <b className="small">{g.title}</b>
-                <span className="pill" style={{ marginLeft: "auto" }}>{g.list.length}</span>
+            { k: "ok", title: "зелёная", hint: "0–50 % — плановое обслуживание" },
+            { k: "warn", title: "жёлтая", hint: "50–90 % — наблюдение" },
+            { k: "risk", title: "красная", hint: "> 90 % — диагностика" },
+            { k: "nodata", title: "серая", hint: "нет данных за последний месяц" },
+          ] as const).map((g) => {
+            const list = tl[g.k];
+            return (
+              <div key={g.k}>
+                <div className="flex items-center gap-2">
+                  <span style={{ width: 10, height: 10, borderRadius: 5, background: g.k === "nodata" ? "#9b9791" : DOT[g.k], display: "inline-block" }} />
+                  <b className="small">{g.title}</b>
+                  <span className="pill" style={{ marginLeft: "auto" }}>{list.length}</span>
+                </div>
+                <p className="mono" style={{ marginTop: 3, minHeight: 26 }}>{g.hint}</p>
+                <div className="space-y-2" style={{ marginTop: 6 }}>
+                  {list.map((u) => (
+                    <button key={u.equip} onClick={() => go("machine:" + u.equip)}
+                      className="card"
+                      style={{ display: "block", width: "100%", textAlign: "left", padding: "9px 10px", borderLeft: "3px solid " + (g.k === "nodata" ? "#9b9791" : DOT[g.k]) }}>
+                      <div className="flex items-baseline justify-between gap-2">
+                        <b style={{ fontSize: 16 }}>{u.equip}</b>
+                        <span className="mono">{u.model}</span>
+                      </div>
+                      <div className="flex items-baseline justify-between gap-2" style={{ marginTop: 4 }}>
+                        <span className="mono">ИЗО</span>
+                        <b style={{ fontSize: 13 }}>{fmt(u.ehi)}</b>
+                      </div>
+                      <div className="mono" style={{ marginTop: 2 }}>{fmt(u.last)} / {fmt(u.normative)} мч · {pct(u.wear, 0)}</div>
+                      <div className="mono">простои · {fmt(u.hours)} ч</div>
+                    </button>
+                  ))}
+                  {!list.length && <p className="small muted">нет машин</p>}
+                </div>
               </div>
-              <p className="mono" style={{ marginTop: 4 }}>{g.hint}</p>
-              <div className="space-y-1" style={{ marginTop: 8, maxHeight: 160, overflow: "auto" }}>
-                {g.list.map((u) => (
-                  <button key={u.equip} className="w-full flex items-baseline justify-between gap-2 small" style={{ background: "none", border: 0, padding: "2px 0", textAlign: "left" }} onClick={() => go("machine:" + u.equip)}>
-                    <span><span className="pill" style={{ fontSize: 9, padding: "1px 5px", marginRight: 4 }}>{u.model}</span>{u.equip}</span><span className="mono">{pct(u.wear, 0)}</span>
-                  </button>
-                ))}
-                {!g.list.length && <p className="small muted">нет машин</p>}
-              </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
-        <p className="small muted" style={{ marginTop: 10 }}>
-          Светофор по выбранному узлу: {tlNode.toLowerCase()}. Порог риска — 90 % норматива. Красная зона не означает отказ, но такие узлы идут первыми в диагностику.
+        <p className="small muted" style={{ marginTop: 12 }}>
+          Плитка — машина. Клик открывает карточку борта. Серая зона — по узлу нет прироста наработки за последний месяц.
         </p>
       </Card>
 
