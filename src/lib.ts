@@ -166,3 +166,97 @@ export const recommendations = () => {
   }
   return out;
 };
+
+export const unitStatus = () => {
+  return EQUIPS.map((e) => {
+    const rs = records.filter((r) => r.equip === e);
+    const worst = [...rs].sort((a, b) => b.wear - a.wear)[0];
+    const hours = downtimes.filter((d) => d.equip === e).reduce((s, d) => s + d.hours, 0);
+    return {
+      equip: e,
+      model: rs[0]?.model || "",
+      wear: worst?.wear ?? 0,
+      worstNode: worst?.node ?? "",
+      avgWear: rs.reduce((s, r) => s + r.wear, 0) / (rs.length || 1),
+      toLimit: worst?.toLimit ?? null,
+      hours: +hours.toFixed(1),
+      zone: zone(worst?.wear ?? 0),
+    };
+  });
+};
+
+export const traffic = () => {
+  const u = unitStatus();
+  return {
+    ok: u.filter((x) => x.zone === "ok"),
+    warn: u.filter((x) => x.zone === "warn"),
+    risk: u.filter((x) => x.zone === "risk"),
+  };
+};
+
+export const avgUptime = () => {
+  const perUnit = EQUIPS.map((e) => {
+    const rs = records.filter((r) => r.equip === e);
+    return rs.reduce((s, r) => s + r.last, 0) / (rs.length || 1);
+  });
+  return perUnit.reduce((s, v) => s + v, 0) / (perUnit.length || 1);
+};
+
+export const seriesAt = (rec: Rec, dateISO: string) => {
+  const ym = dateISO.slice(0, 7);
+  let i = months.indexOf(ym);
+  if (i < 0) i = months.length - 1;
+  return rec.series[i] ?? rec.last;
+};
+
+export const downtimeHistogram = (bins = 10) => {
+  const maxUp = Math.max(...records.map((r) => r.last), 1);
+  const step = Math.ceil(maxUp / bins / 1000) * 1000 || 1000;
+  const out = Array.from({ length: bins }, (_, i) => ({ lo: i * step, hi: (i + 1) * step, n: 0, h: 0 }));
+  for (const d of downtimes) {
+    const rec = records.find((r) => r.equip === d.equip && r.node === d.node);
+    if (!rec) continue;
+    const up = seriesAt(rec, d.date);
+    const i = Math.min(bins - 1, Math.max(0, Math.floor(up / step)));
+    out[i].n++;
+    out[i].h += d.hours;
+  }
+  return { step, bins: out };
+};
+
+export const correlation = () => {
+  const pts: Array<{ x: number; y: number }> = [];
+  for (const d of downtimes) {
+    const rec = records.find((r) => r.equip === d.equip && r.node === d.node);
+    if (!rec) continue;
+    pts.push({ x: seriesAt(rec, d.date), y: d.hours });
+  }
+  const n = pts.length;
+  const mx = pts.reduce((s, p) => s + p.x, 0) / n;
+  const my = pts.reduce((s, p) => s + p.y, 0) / n;
+  let sxy = 0, sxx = 0, syy = 0;
+  for (const p of pts) {
+    sxy += (p.x - mx) * (p.y - my);
+    sxx += (p.x - mx) ** 2;
+    syy += (p.y - my) ** 2;
+  }
+  const r = sxx && syy ? sxy / Math.sqrt(sxx * syy) : 0;
+  const slope = sxx ? sxy / sxx : 0;
+  const intercept = my - slope * mx;
+  const strength = Math.abs(r) < 0.2 ? "очень слабая" : Math.abs(r) < 0.4 ? "слабая" : Math.abs(r) < 0.6 ? "умеренная" : "заметная";
+  return { r, slope, intercept, pts, strength, n };
+};
+
+export const anomalies = () => {
+  const rows: Array<{ equip: string; node: string; date: string; hours: number; kind: string; detail: string }> = [];
+  for (const d of downtimes) {
+    const same = downtimes.filter((x) => x.node === d.node);
+    const med = [...same].sort((a, b) => a.hours - b.hours)[Math.floor(same.length / 2)]?.hours ?? 0;
+    if (d.hours >= Math.max(8, med * 4)) rows.push({ equip: d.equip, node: d.node, date: d.date, hours: d.hours, kind: "аномально долгий простой", detail: "медиана по узлу " + fmt(med, 2) + " ч" });
+  }
+  const over = records.filter((r) => r.wear >= 120).map((r) => ({ equip: r.equip, node: r.node, date: months[months.length - 1], hours: r.last, kind: "наработка выше 120 % норматива", detail: pct(r.wear, 0) + " · " + fmt(r.normative) + " ч норматив" }));
+  return [
+    ...rows.sort((a, b) => b.hours - a.hours),
+    ...over.sort((a, b) => b.hours - a.hours),
+  ];
+};

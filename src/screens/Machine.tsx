@@ -1,10 +1,11 @@
 import { useMemo, useState } from "react";
-import { EQUIPS, fmt, monthRu, pct, records, unitView, zone, D } from "../lib";
+import { EQUIPS, fmt, monthRu, pct, unitView, unitStatus, zone, D } from "../lib";
 import { Card, Pill, Sparkline, HBars } from "../components/ui";
 
 export default function Machine({ equip, go }: { equip: string; go: (id: string) => void }) {
   const [cur, setCur] = useState(equip);
   const u = useMemo(() => unitView(cur), [cur]);
+  const statuses = useMemo(() => unitStatus(), []);
   const worst = useMemo(() => [...u.recs].sort((a, b) => b.wear - a.wear || (a.toLimit ?? 999) - (b.toLimit ?? 999))[0], [u]);
   const nodeHours = useMemo(() => u.recs.map((r) => ({
     node: r.node,
@@ -24,6 +25,19 @@ export default function Machine({ equip, go }: { equip: string; go: (id: string)
           {EQUIPS.map((e) => <option key={e}>{e}</option>)}
         </select>
       </div>
+
+      <Card title="выбор борта" right={<span className="pill">клик по номеру</span>}>
+        <div className="flex flex-wrap gap-2">
+          {statuses.map((s) => (
+            <button key={s.equip} onClick={() => setCur(s.equip)}
+              className="btn btn-xs"
+              style={{ borderColor: s.equip === cur ? "var(--color-ink)" : "var(--color-line)", background: s.equip === cur ? "var(--color-ink)" : "transparent", color: s.equip === cur ? "var(--color-paper)" : "inherit" }}>
+              <i style={{ width: 8, height: 8, borderRadius: 4, display: "inline-block", background: s.zone === "ok" ? "#2f7d4f" : s.zone === "warn" ? "#c98a17" : "#c8381f" }} />
+              {s.equip} · {pct(s.wear, 0)}
+            </button>
+          ))}
+        </div>
+      </Card>
 
       <div className="grid gap-3" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(230px, 1fr))" }}>
         {u.recs.map((r) => (

@@ -7,13 +7,19 @@ import Downtime from "./screens/Downtime";
 import Machine from "./screens/Machine";
 import Recommendations from "./screens/Recommendations";
 import Method from "./screens/Method";
+import Uptime from "./screens/Uptime";
+import Correlation from "./screens/Correlation";
+import Anomalies from "./screens/Anomalies";
 
 const NAV = [
   { group: "Обзор", items: [ { id: "overview", label: "Парк ПДМ" } ] },
   { group: "Надёжность", items: [
     { id: "priority", label: "Приоритизация" },
     { id: "forecast", label: "Прогноз отказов" },
+    { id: "uptime", label: "Наработка" },
     { id: "downtime", label: "Простои" },
+    { id: "correlation", label: "Корреляция" },
+    { id: "anomalies", label: "Аномалии" },
   ]},
   { group: "Оборудование", items: [ { id: "machine", label: "Карточка машины" } ] },
   { group: "Решения", items: [ { id: "recommendations", label: "Рекомендации" } ] },
@@ -80,6 +86,9 @@ export default function App() {
           {base === "priority" && <Priority go={go} />}
           {base === "forecast" && <Forecast go={go} />}
           {base === "downtime" && <Downtime />}
+          {base === "uptime" && <Uptime />}
+          {base === "correlation" && <Correlation />}
+          {base === "anomalies" && <Anomalies />}
           {base === "machine" && <Machine equip={route.includes(":") ? route.split(":")[1] : EQUIPS[0]} go={go} />}
           {base === "recommendations" && <Recommendations go={go} />}
           {base === "method" && <Method />}
